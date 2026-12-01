@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>AERO TURBINE · 纯净高速气流声场模拟器</title>
+<style>
+  :root {
+    --glass-bg: rgba(12, 22, 36, 0.42);
+    --glass-border: rgba(255, 255, 255, 0.22);
+    --glass-highlight: rgba(255, 255, 255, 0.36);
+    --accent-cyan: #22d3ee;
+    --accent-amber: #fbbf24;
+    --text-main: #f8fafc;
+    --text-sub: rgba(226, 232, 240, 0.72);
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: #040d1a;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Helvetica Neue", sans-serif;
+    color: var(--text-main);
+  }
+
+  /* =========================================================
+     静态流体背景（5 色四角 + 中心，使用 max(vw, vh) 全端自适应）
+     ========================================================= */
+  #fluid-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    background: radial-gradient(circle at 50% 50%, #07182b 0%, #030913 100%);
+  }
+
+  .fluid-orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(max(7vw, 7vh));
+    opacity: 0.64;
+  }
+
+  .orb-emerald {
+    width: max(58vw, 58vh);
+    height: max(58vw, 58vh);
+    top: calc(max(18vw, 18vh) * -1);
+    left: calc(max(16vw, 16vh) * -1);
+    background: radial-gradient(circle, rgba(16, 185, 129, 0.9) 0%, rgba(16, 185, 129, 0) 72%);
+  }
+
+  .orb-violet {
+    width: max(60vw, 60vh);
+    height: max(60vw, 60vh);
+    top: calc(max(18vw, 18vh) * -1);
+    right: calc(max(16vw, 16vh) * -1);
+    background: radial-gradient(circle, rgba(139, 92, 246, 0.88) 0%, rgba(139, 92, 246, 0) 72%);
+  }
+
+  .orb-seablue {
+    width: max(64vw, 64vh);
+    height: max(64vw, 64vh);
+    bottom: calc(max(20vw, 20vh) * -1);
+    left: calc(max(16vw, 16vh) * -1);
+    background: radial-gradient(circle, rgba(14, 165, 233, 0.92) 0%, rgba(14, 165, 233, 0) 72%);
+  }
+
+  .orb-magenta {
+    width: max(56vw, 56vh);
+    height: max(56vw, 56vh);
+    bottom: calc(max(18vw, 18vh) * -1);
+    right: calc(max(15vw, 15vh) * -1);
+    background: radial-gradient(circle, rgba(236, 72, 153, 0.85) 0%, rgba(236, 72, 153, 0) 72%);
+  }
+
+  .orb-amber {
+    width: max(48vw, 48vh);
+    height: max(48vw, 48vh);
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(circle, rgba(245, 158, 11, 0.72) 0%, rgba(245, 158, 11, 0) 70%);
+  }
+
+  /* =========================================================
+     主舞台与液态磨砂面板
+     ========================================================= */
+  .stage {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(20px, 4vw, 48px);
+  }
+
+  .console-card {
+    width: min(740px, 100%);
+    border-radius: 34px;
+    padding: clamp(26px, 4vw, 44px);
+    background: var(--glass-bg);
+    backdrop-filter: blur(32px) saturate(180%);
+    -webkit-backdrop-filter: blur(32px) saturate(180%);
+    border: 1px solid var(--glass-border);
+    box-shadow:
+      0 28px 70px rgba(0, 0, 0, 0.46),
+      inset 0 1px 0 var(--glass-highlight);
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+  }
+
+  .header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  .kicker {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    color: var(--accent-cyan);
+    margin-bottom: 6px;
+  }
+
+  h1 {
+    font-size: clamp(24px, 3.2vw, 32px);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    background: linear-gradient(135deg, #ffffff 15%, #bae6fd 65%, #38bdf8 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .subtitle {
+    font-size: 13px;
+    color: var(--text-sub);
+    margin-top: 4px;
+  }
+
+  .power-btn {
+    height: 46px;
+    padding: 0 22px;
+    border-radius: 99px;
+    border: 1px solid rgba(34, 211, 238, 0.55);
+    background: rgba(34, 211, 238, 0.18);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: all 0.2s ease;
+    box-shadow: 0 0 24px rgba(34, 211, 238, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  }
+
+  .power-btn.active {
+    background: linear-gradient(135deg, #06b6d4, #10b981);
+    border-color: rgba(255, 255, 255, 0.7);
+    box-shadow: 0 0 32px rgba(16, 185, 129, 0.45);
+  }
+
+  .power-btn:active {
+    transform: scale(0.96);
+  }
+
+  /* 实时频谱波形视窗 */
+  .visualizer-wrap {
+    position: relative;
+    width: 100%;
+    height: 150px;
+    border-radius: 22px;
+    background: rgba(4, 12, 24, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+  }
+
+  #scopeCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .telemetry-overlay {
+    position: absolute;
+    top: 12px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: rgba(226, 232, 240, 0.78);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+
+  /* 推力滑块与精细调音区 */
+  .controls-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .slider-block {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .slider-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+
+  .slider-title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+
+  .slider-val {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--accent-cyan);
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 10px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.14);
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffffff, #67e8f9 65%, #0891b2);
+    border: 2px solid #fff;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), 0 0 16px rgba(34, 211, 238, 0.6);
+    cursor: pointer;
+    transition: transform 0.12s ease;
+  }
+
+  input[type="range"]::-webkit-slider-thumb:active {
+    transform: scale(1.12);
+  }
+
+  .sub-sliders {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+
+  @media (max-width: 640px) {
+    .sub-sliders { grid-template-columns: 1fr; }
+  }
+
+  .mini-card {
+    padding: 14px 16px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .mini-card input[type="range"] {
+    height: 6px;
+  }
+
+  .mini-card input[type="range"]::-webkit-slider-thumb {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* 底部动作栏 */
+  .footer-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding-top: 4px;
+  }
+
+  .preset-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .pill-btn {
+    padding: 8px 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text-main);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .pill-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  .pill-btn.active {
+    background: rgba(34, 211, 238, 0.24);
+    border-color: rgba(34, 211, 238, 0.85);
+  }
+
+  .nitro-hold {
+    padding: 10px 20px;
+    border-radius: 14px;
+    border: 1px solid rgba(251, 191, 36, 0.65);
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.26), rgba(34, 211, 238, 0.26));
+    color: #fef08a;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: transform 0.12s ease, box-shadow 0.15s ease;
+  }
+
+  .nitro-hold:active, .nitro-hold.firing {
+    transform: scale(0.95);
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.65), rgba(6, 182, 212, 0.65));
+    box-shadow: 0 0 28px rgba(251, 191, 36, 0.55);
+  }
+</style>
+</head>
+<body>
+
+<!-- 静态流体背景：置顶于 body，四角 + 中心 5 色球体 -->
+<div id="fluid-bg" aria-hidden="true">
+  <div class="fluid-orb orb-emerald"></div>
+  <div class="fluid-orb orb-violet"></div>
+  <div class="fluid-orb orb-seablue"></div>
+  <div class="fluid-orb orb-magenta"></div>
+  <div class="fluid-orb orb-amber"></div>
+</div>
+
+<main class="stage">
+  <section class="console-card">
+    <div class="header-row">
+      <div>
+        <span class="kicker">PURE AIRFLOW · ZERO ENGINE RUMBLE</span>
+        <h1>高速气流风洞声场</h1>
+        <p class="subtitle">剥离低频引擎轰鸣 · 仅保留带通流体摩擦与涡轮高速风声</p>
+      </div>
+      <button class="power-btn" id="btnPower">▶ 启动声场</button>
+    </div>
+
+    <!-- 实时音频频谱与气流波动示波器 -->
+    <div class="visualizer-wrap">
+      <canvas id="scopeCanvas"></canvas>
+      <div class="telemetry-overlay">
+        <span id="lblBand">AIRFLOW BAND: 950 Hz · Q 0.70</span>
+        <span id="lblTurbo">TURBINE WHINE: 720 Hz</span>
+      </div>
+    </div>
+
+    <div class="controls-grid">
+      <!-- 主加速风速推杆 -->
+      <div class="slider-block">
+        <div class="slider-head">
+          <span class="slider-title">加速风速推力（支持键盘 ↑ / ↓ 或 W / S 无级推拉）</span>
+          <span class="slider-val" id="valSpeed">35%</span>
+        </div>
+        <input type="range" id="rngSpeed" min="0" max="100" step="0.5" value="35">
+      </div>
+
+      <!-- 精细声学参数调校 -->
+      <div class="sub-sliders">
+        <div class="mini-card">
+          <div class="slider-head">
+            <span class="slider-title" style="font-size:12px;">气流摩擦质感</span>
+            <span class="slider-val" id="valFriction" style="font-size:13px;">82%</span>
+          </div>
+          <input type="range" id="rngFriction" min="0" max="100" value="82">
+        </div>
+
+        <div class="mini-card">
+          <div class="slider-head">
+            <span class="slider-title" style="font-size:12px;">涡轮高速哨音</span>
+            <span class="slider-val" id="valTurbo" style="font-size:13px;">38%</span>
+          </div>
+          <input type="range" id="rngTurbo" min="0" max="100" value="38">
+        </div>
+
+        <div class="mini-card">
+          <div class="slider-head">
+            <span class="slider-title" style="font-size:12px;">风道聚焦度 (Q)</span>
+            <span class="slider-val" id="valFocus" style="font-size:13px;">0.85</span>
+          </div>
+          <input type="range" id="rngFocus" min="30" max="240" value="85">
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-bar">
+      <div class="preset-group">
+        <button class="pill-btn active" data-mode="silk">💨 丝滑风道</button>
+        <button class="pill-btn" data-mode="dryer">🌀 强风吹风筒</button>
+        <button class="pill-btn" data-mode="jet">✈️ 极速风洞</button>
+        <button class="pill-btn" data-mode="sweep">🌊 自动巡航呼吸</button>
+      </div>
+      <button class="nitro-hold" id="btnTurboHold">⚡ 按住 / SPACE 瞬间满风速</button>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+  // =========================================================================
+  // 纯净高速气流与流体摩擦 Web Audio 引擎（彻底移除 V8 引擎低频振荡器）
+  // =========================================================================
+  const AirAudioEngine = {
+    ctx: null,
+    analyser: null,
+    masterGain: null,
+    // 双层带通气流摩擦通道（营造立体空间宽广包裹感）
+    airFilterMain: null,
+    airFilterHigh: null,
+    airGainMain: null,
+    airGainHigh: null,
+    // 高速涡轮气流啸叫通道
+    turboOsc: null,
+    turboGain: null,
+    running: false,
+
+    init() {
+      if (this.ctx) {
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AC();
+      this.ctx = ctx;
+
+      // 主输出总线 + 柔顺防削波压缩器（适配 Studio Display 宽频扬声器）
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -14;
+      comp.knee.value = 18;
+      comp.ratio.value = 4;
+      comp.attack.value = 0.008;
+      comp.release.value = 0.15;
+
+      const master = ctx.createGain();
+      master.gain.value = 0.0001;
+
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.82;
+
+      master.connect(comp);
+      comp.connect(analyser);
+      analyser.connect(ctx.destination);
+
+      this.masterGain = master;
+      this.analyser = analyser;
+
+      // 生成 4 秒左右声道独立粉红-白混合气流噪声缓存（无接缝循环 + 自然立体声宽度）
+      const sr = ctx.sampleRate;
+      const len = sr * 4;
+      const buf = ctx.createBuffer(2, len, sr);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = buf.getChannelData(ch);
+        let b0 = 0, b1 = 0, b2 = 0;
+        for (let i = 0; i < len; i++) {
+          const w = Math.random() * 2 - 1;
+          b0 = 0.996 * b0 + w * 0.032;
+          b1 = 0.982 * b1 + w * 0.056;
+          b2 = 0.945 * b2 + w * 0.125;
+          // 滤除极低频沉闷成分，保留清澈丝滑的空气流动质感
+          const air = (b0 + b1 + b2 + w * 0.34) * 0.62;
+          d[i] = clamp(air, -1, 1);
+        }
+      }
+
+      // 通道 A：核心带通气流摩擦声（对应原代码 waterFilter 核心频段）
+      const srcMain = ctx.createBufferSource();
+      srcMain.buffer = buf;
+      srcMain.loop = true;
+
+      // 高通保护：彻底切除 140Hz 以下任何低频轰鸣
+      const hipass = ctx.createBiquadFilter();
+      hipass.type = 'highpass';
+      hipass.frequency.value = 150;
+
+      const airFilterMain = ctx.createBiquadFilter();
+      airFilterMain.type = 'bandpass';
+      airFilterMain.frequency.value = 950;
+      airFilterMain.Q.value = 0.85;
+
+      const airGainMain = ctx.createGain();
+      airGainMain.gain.value = 0.25;
+
+      srcMain.connect(hipass);
+      hipass.connect(airFilterMain);
+      airFilterMain.connect(airGainMain);
+      airGainMain.connect(master);
+      srcMain.start();
+
+      // 通道 B：泛音高速风切层（增强吹风机风向与高速空气撕裂真实感）
+      const srcHigh = ctx.createBufferSource();
+      srcHigh.buffer = buf;
+      srcHigh.loop = true;
+
+      const airFilterHigh = ctx.createBiquadFilter();
+      airFilterHigh.type = 'bandpass';
+      airFilterHigh.frequency.value = 2200;
+      airFilterHigh.Q.value = 1.15;
+
+      const airGainHigh = ctx.createGain();
+      airGainHigh.gain.value = 0.08;
+
+      srcHigh.connect(airFilterHigh);
+      airFilterHigh.connect(airGainHigh);
+      airGainHigh.connect(master);
+      srcHigh.start(0, 1.37); // 错开相位避免梳状滤波
+
+      // 通道 C：高频涡轮叶轮气流哨音（对应原代码 turboOsc）
+      const turboOsc = ctx.createOscillator();
+      turboOsc.type = 'sine';
+      turboOsc.frequency.value = 720;
+
+      const turboGain = ctx.createGain();
+      turboGain.gain.value = 0.0;
+
+      turboOsc.connect(turboGain);
+      turboGain.connect(master);
+      turboOsc.start();
+
+      this.airFilterMain = airFilterMain;
+      this.airFilterHigh = airFilterHigh;
+      this.airGainMain = airGainMain;
+      this.airGainHigh = airGainHigh;
+      this.turboOsc = turboOsc;
+      this.turboGain = turboGain;
+    },
+
+    toggle() {
+      this.init();
+      this.running = !this.running;
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.setTargetAtTime(this.running ? 0.78 : 0.0001, now, 0.08);
+      return this.running;
+    },
+
+    update(speedNorm, frictionAmt, turboAmt, qVal, boostActive) {
+      if (!this.ctx || !this.running) return;
+      const now = this.ctx.currentTime;
+      const eff = clamp(speedNorm + (boostActive ? 0.35 : 0), 0, 1.35);
+
+      // 主气流带通频率随速度平滑抬升：650Hz -> 2750Hz
+      const mainFreq = 650 + eff * 1550;
+      const highFreq = 1650 + eff * 2800;
+      const mainVol = (0.06 + eff * 0.48) * frictionAmt;
+      const highVol = (0.015 + Math.pow(eff, 1.35) * 0.24) * frictionAmt;
+
+      this.airFilterMain.frequency.setTargetAtTime(mainFreq, now, 0.06);
+      this.airFilterMain.Q.setTargetAtTime(qVal, now, 0.08);
+      this.airGainMain.gain.setTargetAtTime(mainVol, now, 0.06);
+
+      this.airFilterHigh.frequency.setTargetAtTime(highFreq, now, 0.06);
+      this.airFilterHigh.Q.setTargetAtTime(qVal * 1.25, now, 0.08);
+      this.airGainHigh.gain.setTargetAtTime(highVol, now, 0.06);
+
+      // 高频涡轮哨音随加速丝滑爬升：680Hz -> 2350Hz
+      const turboFreq = 680 + eff * 1180 + (boostActive ? 320 : 0);
+      const turboVol = (0.003 + Math.pow(eff, 1.45) * 0.068) * turboAmt;
+      this.turboOsc.frequency.setTargetAtTime(turboFreq, now, 0.07);
+      this.turboGain.gain.setTargetAtTime(turboVol, now, 0.07);
+
+      return { mainFreq, turboFreq };
+    }
+  };
+
+  // =========================================================================
+  // 交互状态与实时频谱渲染
+  // =========================================================================
+  const state = {
+    speed: 35,
+    targetSpeed: 35,
+    friction: 82,
+    turbo: 38,
+    focus: 85,
+    autoSweep: false,
+    boostHold: false,
+    keys: {}
+  };
+
+  const btnPower = document.getElementById('btnPower');
+  const rngSpeed = document.getElementById('rngSpeed');
+  const rngFriction = document.getElementById('rngFriction');
+  const rngTurbo = document.getElementById('rngTurbo');
+  const rngFocus = document.getElementById('rngFocus');
+
+  const valSpeed = document.getElementById('valSpeed');
+  const valFriction = document.getElementById('valFriction');
+  const valTurbo = document.getElementById('valTurbo');
+  const valFocus = document.getElementById('valFocus');
+  const lblBand = document.getElementById('lblBand');
+  const lblTurbo = document.getElementById('lblTurbo');
+  const btnTurboHold = document.getElementById('btnTurboHold');
+
+  function ensureStarted() {
+    if (!AirAudioEngine.running) {
+      const on = AirAudioEngine.toggle();
+      btnPower.classList.toggle('active', on);
+      btnPower.textContent = on ? '⏸ 暂停声场' : '▶ 启动声场';
+    }
+  }
+
+  btnPower.addEventListener('click', () => {
+    const on = AirAudioEngine.toggle();
+    btnPower.classList.toggle('active', on);
+    btnPower.textContent = on ? '⏸ 暂停声场' : '▶ 启动声场';
+  });
+
+  rngSpeed.addEventListener('input', () => {
+    ensureStarted();
+    state.autoSweep = false;
+    state.targetSpeed = parseFloat(rngSpeed.value);
+  });
+
+  rngFriction.addEventListener('input', () => {
+    ensureStarted();
+    state.friction = parseFloat(rngFriction.value);
+    valFriction.textContent = `${Math.round(state.friction)}%`;
+  });
+
+  rngTurbo.addEventListener('input', () => {
+    ensureStarted();
+    state.turbo = parseFloat(rngTurbo.value);
+    valTurbo.textContent = `${Math.round(state.turbo)}%`;
+  });
+
+  rngFocus.addEventListener('input', () => {
+    ensureStarted();
+    state.focus = parseFloat(rngFocus.value);
+    valFocus.textContent = (state.focus / 100).toFixed(2);
+  });
+
+  // 预设场景切换
+  const PRESETS = {
+    silk:  { speed: 42, friction: 86, turbo: 32, focus: 80, sweep: false },
+    dryer: { speed: 68, friction: 96, turbo: 48, focus: 125, sweep: false },
+    jet:   { speed: 92, friction: 100, turbo: 78, focus: 105, sweep: false },
+    sweep: { speed: 50, friction: 88, turbo: 45, focus: 90, sweep: true }
+  };
+
+  document.querySelectorAll('.pill-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      ensureStarted();
+      document.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const p = PRESETS[btn.dataset.mode];
+      state.targetSpeed = p.speed;
+      state.friction = p.friction;
+      state.turbo = p.turbo;
+      state.focus = p.focus;
+      state.autoSweep = p.sweep;
+
+      rngFriction.value = p.friction;
+      rngTurbo.value = p.turbo;
+      rngFocus.value = p.focus;
+      valFriction.textContent = `${p.friction}%`;
+      valTurbo.textContent = `${p.turbo}%`;
+      valFocus.textContent = (p.focus / 100).toFixed(2);
+    });
+  });
+
+  // 瞬间满风速按键 & 键盘控制
+  const setBoost = (active) => {
+    if (active) ensureStarted();
+    state.boostHold = active;
+    btnTurboHold.classList.toggle('firing', active);
+  };
+  btnTurboHold.addEventListener('pointerdown', () => setBoost(true));
+  window.addEventListener('pointerup', () => setBoost(false));
+
+  window.addEventListener('keydown', (e) => {
+    state.keys[e.code] = true;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      setBoost(true);
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    state.keys[e.code] = false;
+    if (e.code === 'Space') setBoost(false);
+  });
+
+  // 示波器画布自适应 Retina / Studio Display 5K DPR
+  const canvas = document.getElementById('scopeCanvas');
+  const ctx2d = canvas.getContext('2d');
+  function resizeScope() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = Math.floor(rect.width * dpr);
+    canvas.height = Math.floor(rect.height * dpr);
+  }
+  window.addEventListener('resize', resizeScope);
+  resizeScope();
+
+  let freqData = null;
+  let lastT = performance.now();
+
+  function tick(now) {
+    requestAnimationFrame(tick);
+    const dt = Math.min(0.05, (now - lastT) * 0.001);
+    lastT = now;
+
+    // 键盘无级推油门
+    if (state.keys['ArrowUp'] || state.keys['KeyW']) {
+      ensureStarted();
+      state.autoSweep = false;
+      state.targetSpeed = clamp(state.targetSpeed + 42 * dt, 0, 100);
+    }
+    if (state.keys['ArrowDown'] || state.keys['KeyS']) {
+      state.autoSweep = false;
+      state.targetSpeed = clamp(state.targetSpeed - 42 * dt, 0, 100);
+    }
+
+    // 自动巡航周期加速减速模拟
+    if (state.autoSweep) {
+      state.targetSpeed = 52 + Math.sin(now * 0.00095) * 42;
+    }
+
+    const goal = state.boostHold ? 100 : state.targetSpeed;
+    state.speed += (goal - state.speed) * Math.min(1, dt * 6.5);
+
+    rngSpeed.value = state.speed.toFixed(1);
+    valSpeed.textContent = `${Math.round(state.speed)}%`;
+
+    const info = AirAudioEngine.update(
+      state.speed / 100,
+      state.friction / 100,
+      state.turbo / 100,
+      state.focus / 100,
+      state.boostHold
+    );
+
+    if (info) {
+      lblBand.textContent = `AIRFLOW BAND: ${Math.round(info.mainFreq)} Hz · Q ${(state.focus / 100).toFixed(2)}`;
+      lblTurbo.textContent = `TURBINE WHINE: ${Math.round(info.turboFreq)} Hz`;
+    }
+
+    // 绘制实时气流频谱
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx2d.clearRect(0, 0, w, h);
+
+    if (AirAudioEngine.analyser && AirAudioEngine.running) {
+      if (!freqData) freqData = new Uint8Array(AirAudioEngine.analyser.frequencyBinCount);
+      AirAudioEngine.analyser.getByteFrequencyData(freqData);
+
+      const bars = 72;
+      const step = Math.floor((freqData.length * 0.65) / bars);
+      const barW = w / bars;
+
+      const grad = ctx2d.createLinearGradient(0, h, 0, 0);
+      grad.addColorStop(0, 'rgba(14, 165, 233, 0.18)');
+      grad.addColorStop(0.55, 'rgba(34, 211, 238, 0.72)');
+      grad.addColorStop(1, 'rgba(253, 224, 71, 0.95)');
+      ctx2d.fillStyle = grad;
+
+      for (let i = 0; i < bars; i++) {
+        const val = freqData[i * step] / 255;
+        const bh = Math.max(4, val * h * 0.82);
+        const x = i * barW + barW * 0.18;
+        const bw = barW * 0.64;
+        ctx2d.beginPath();
+        ctx2d.roundRect(x, h - bh, bw, bh, 4);
+        ctx2d.fill();
+      }
+    } else {
+      ctx2d.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+      ctx2d.lineWidth = 2;
+      ctx2d.beginPath();
+      ctx2d.moveTo(0, h * 0.5);
+      ctx2d.lineTo(w, h * 0.5);
+      ctx2d.stroke();
+    }
+  }
+
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
